@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ChatGPT Session Fetcher</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <strong>ChatGPT Session Fetcher</strong>
+      <span class="tag">密码 + 2FA → /api/auth/session</span>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="accounts">账号与任务</button>
+      <button class="tab" data-tab="settings">代理与配置</button>
+      <button class="tab" data-tab="api">REST API</button>
+    </nav>
+    <div class="topbar-right">
+      <span id="browserBadge" class="pill">检测引擎中...</span>
+      <span id="sseBadge" class="pill muted">SSE 连接中</span>
+      {% if auth_enabled %}
+      <form method="post" action="/logout" style="display:inline">
+        <button class="btn ghost sm" type="submit">退出</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: ACCOUNTS & BATCH -->
+    <section id="tab-accounts" class="tab-panel active">
+      <div class="stats-grid">
+        <div class="stat-card"><span>全部账号</span><strong id="statTotal">0</strong></div>
+        <div class="stat-card good"><span>已拿 Session</span><strong id="statSuccess">0</strong></div>
+        <div class="stat-card warn"><span>运行/排队中</span><strong id="statActive">0</strong></div>
+        <div class="stat-card bad"><span>失败</span><strong id="statFailed">0</strong></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>批量导入账号</h2>
+          <span class="muted">支持 <code>email----password----2fa</code>、<code>====</code> 或 <code>|</code> 分隔，每行一个</span>
+        </div>
+        <textarea id="importText" rows="4" placeholder="alice@example.com----YourPassword123----JBSWY3DPEHPK3PXP"></textarea>
+        <div class="row-actions">
+          <button id="btnImport" class="btn primary">导入账号</button>
+          <span id="importHint" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>批量获取 / 刷新任务</h2>
+          <span id="batchStatus" class="pill">空闲</span>
+        </div>
+        <div class="batch-controls">
+          <label>范围
+            <select id="batchScope">
+              <option value="pending">待处理账号</option>
+              <option value="failed">失败账号</option>
+              <option value="all">全部账号</option>
+              <option value="success">已成功账号（刷新用）</option>
+            </select>
+          </label>
+          <label>模式
+            <select id="batchMode">
+              <option value="login">密码 + 2FA 登录获取</option>
+              <option value="refresh">Cookie 快速刷新 (1s)</option>
+            </select>
+          </label>
+          <label>并发
+            <input id="batchConcurrency" type="number" min="1" max="20" value="3">
+          </label>
+          <label>失败重试
+            <input id="batchRetry" type="number" min="0" max="5" value="2">
+          </label>
+          <button id="btnStartBatch" class="btn primary">开始执行</button>
+          <button id="btnStopBatch" class="btn danger" hidden>停止批次</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="filter-bar">
+            <button class="pill filter active" data-filter="all">全部</button>
+            <button class="pill filter" data-filter="pending">待处理</button>
+            <button class="pill filter" data-filter="success">已成功</button>
+            <button class="pill filter" data-filter="failed">失败</button>
+            <input id="searchInput" type="search" placeholder="搜索邮箱 / 套餐 / 错误...">
+          </div>
+          <div class="export-bar">
+            <button id="btnExportJson" class="btn sm">导出 JSON</button>
+            <button id="btnExportAccess" class="btn sm">导出 accessToken</button>
+            <button id="btnExportCookie" class="btn sm">导出 session-token</button>
+            <button id="btnDeleteSelected" class="btn danger sm" hidden>删除已选</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><input id="checkAll" type="checkbox"></th>
+                <th>账号</th>
+                <th>套餐 / 到期</th>
+                <th>状态</th>
+                <th>最近更新</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="accountsBody">
+              <tr><td colspan="6" class="empty">暂无账号，请在上方粘贴导入</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SETTINGS & PROXY CHAIN -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="card-head"><h2>基础与代理池配置</h2></div>
+        <div class="form-grid">
+          <label>浏览器驱动
+            <select id="cfgDriver">
+              <option value="auto">自动选择（优先 CloakBrowser → Playwright）</option>
+              <option value="cloak">CloakBrowser</option>
+              <option value="playwright">Playwright Chromium</option>
+            </select>
+          </label>
+          <label>最大并发数
+            <input id="cfgMaxConc" type="number" min="1" max="20" value="5">
+          </label>
+          <label>默认失败重试次数
+            <input id="cfgRetry" type="number" min="0" max="5" value="2">
+          </label>
+          <label>单次超时（秒）
+            <input id="cfgTimeout" type="number" min="10" max="180" value="30">
+          </label>
+          <label>Cloak License Key（选填）
+            <input id="cfgCloakKey" type="password" placeholder="留空使用免费模式（1并发）">
+          </label>
+          <label>REST API Token（选填）
+            <input id="cfgApiToken" type="password" placeholder="留空不校验 Bearer Token">
+          </label>
+        </div>
+        <label class="checkbox-row">
+          <input id="cfgHeadless" type="checkbox" checked> 无头模式运行浏览器（服务器推荐开启）
+        </label>
+        <label class="block-label">代理池（每行一个，如 <code>http://127.0.0.1:31200</code>）
+          <textarea id="cfgProxyPool" rows="4" placeholder="http://127.0.0.1:31200&#10;http://127.0.0.1:31201"></textarea>
+        </label>
+        <div class="row-actions">
+          <button id="btnSaveSettings" class="btn primary">保存配置</button>
+          <span id="settingsHint" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>内置单进程二跳链式代理</h2>
+          <span id="chainBadge" class="pill muted">未启用</span>
+        </div>
+        <p class="muted">适用于国内服务器经由本地 Clash/Mihomo 第一跳中转海外住宅代理，单进程多线程异步转发，零额外子进程开销。</p>
+        <div class="form-grid">
+          <label>第一跳代理（逗号或换行分隔，支持多节点自动容错）
+            <input id="chainFirstHop" placeholder="http://127.0.0.1:7897">
+          </label>
+          <label>本地监听起始端口
+            <input id="chainBasePort" type="number" min="1024" max="65000" value="31200">
+          </label>
+        </div>
+        <label class="block-label">第二跳上游住宅代理（每行一条 <code>http://user:pass@host:port</code>）
+          <textarea id="chainUpstreams" rows="4" placeholder="http://user:pass@proxy.example.com:1000"></textarea>
+        </label>
+        <div class="row-actions">
+          <button id="btnStartChain" class="btn primary">启动并写入代理池</button>
+          <button id="btnStopChain" class="btn danger" hidden>停止链式代理</button>
+          <span id="chainHint" class="muted"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REST API DOCS -->
+    <section id="tab-api" class="tab-panel">
+      <div class="card">
+        <div class="card-head"><h2>REST API 调用示例</h2></div>
+        <p class="muted">如设置了 <code>API_TOKEN</code>，请求头附带 <code>Authorization: Bearer &lt;API_TOKEN&gt;</code>。</p>
+        <h3>1. 传入账号密码 + 2FA，同步获取网页 Session</h3>
+        <pre class="code-block">curl -X POST http://127.0.0.1:5020/api/v1/fetch \
+  -H "Content-Type: application/json" \
+  -d '{"line": "alice@example.com----YourPassword----JBSWY3DPEHPK3PXP"}'</pre>
+        <h3>2. 使用 session-token Cookie 1 秒快速刷新</h3>
+        <pre class="code-block">curl -X POST http://127.0.0.1:5020/api/v1/refresh \
+  -H "Content-Type: application/json" \
+  -d '{"email": "alice@example.com"}'</pre>
+        <h3>3. 查询已保存的 Session</h3>
+        <pre class="code-block">curl http://127.0.0.1:5020/api/v1/session/alice@example.com</pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- SESSION INSPECTOR MODAL -->
+  <dialog id="sessionModal" class="modal">
+    <div class="modal-head">
+      <h3 id="sessionModalTitle">网页 Session 详情</h3>
+      <button class="btn ghost sm" onclick="document.getElementById('sessionModal').close()">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="row-actions">
+        <button id="btnCopyAccess" class="btn sm primary">复制 accessToken</button>
+        <button id="btnCopyCookie" class="btn sm">复制 session-token Cookie</button>
+        <button id="btnCopyJson" class="btn sm">复制完整 JSON</button>
+      </div>
+      <pre id="sessionJsonPre" class="code-block tall"></pre>
+    </div>
+  </dialog>
+
+  <!-- PER-ACCOUNT LOGS MODAL -->
+  <dialog id="logsModal" class="modal">
+    <div class="modal-head">
+      <h3 id="logsModalTitle">账号运行日志</h3>
+      <button class="btn ghost sm" onclick="document.getElementById('logsModal').close()">关闭</button>
+    </div>
+    <div class="modal-body">
+      <pre id="logsPre" class="code-block tall"></pre>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
