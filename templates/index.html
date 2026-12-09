@@ -21,7 +21,7 @@
       <button class="tab" data-tab="api">REST API</button>
     </nav>
     <div class="topbar-right">
-      <span id="browserBadge" class="pill"><span class="dot"></span>检测引擎中...</span>
+      <span id="browserBadge" class="pill"><span class="dot"></span>检测协议栈中...</span>
       <span id="sseBadge" class="pill muted"><span class="dot"></span>连接中</span>
       {% if auth_enabled %}
       <form method="post" action="/logout" style="display:inline">
@@ -163,11 +163,16 @@
           <span id="proxyHealthBadge" class="pill muted">代理池未配置</span>
         </div>
         <div class="form-grid">
-          <label>浏览器驱动
-            <select id="cfgDriver">
-              <option value="auto">自动选择（优先 CloakBrowser → Playwright）</option>
-              <option value="cloak">CloakBrowser</option>
-              <option value="playwright">Playwright Chromium</option>
+          <label>协议指纹地区
+            <select id="cfgLocale">
+              <option value="">默认（美国 en-US）</option>
+              <option value="us">美国 en-US</option>
+              <option value="jp">日本 ja-JP</option>
+              <option value="sg">新加坡 en-SG</option>
+              <option value="hk">香港 zh-HK</option>
+              <option value="tw">台湾 zh-TW</option>
+              <option value="gb">英国 en-GB</option>
+              <option value="de">德国 de-DE</option>
             </select>
           </label>
           <label>最大并发数
@@ -179,16 +184,21 @@
           <label>单次超时（秒）
             <input id="cfgTimeout" type="number" min="10" max="180" value="45">
           </label>
-          <label>Cloak License Key（选填）
-            <input id="cfgCloakKey" type="password" placeholder="留空使用免费模式（1并发）">
+          <label>自定义 User-Agent（选填）
+            <input id="cfgUA" placeholder="留空使用内置 Chrome 131 / macOS 画像">
           </label>
           <label>REST API Token（选填）
             <input id="cfgApiToken" type="password" placeholder="留空不校验 Bearer Token">
           </label>
         </div>
-        <label class="checkbox-row">
-          <input id="cfgHeadless" type="checkbox" checked> 无头模式运行浏览器（本机调试可取消勾选直观查看登录过程，服务器建议开启）
-        </label>
+        <div class="form-grid">
+          <label>Sentinel SDK 版本（sv）
+            <input id="cfgSentinelSv" placeholder="20260219f9f6">
+          </label>
+          <label>Sentinel PoW 最大尝试次数
+            <input id="cfgPowAttempts" type="number" min="1000" max="5000000" step="1000" value="500000">
+          </label>
+        </div>
         <label class="block-label">代理池（每行一个，如 <code>http://127.0.0.1:7897</code>）
           <textarea id="cfgProxyPool" rows="4" placeholder="http://127.0.0.1:7897"></textarea>
         </label>

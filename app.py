@@ -15,7 +15,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    parser = argparse.ArgumentParser(description="ChatGPT Web Session Fetcher (Password + TOTP 2FA)")
+    parser = argparse.ArgumentParser(description="ChatGPT Web Session Fetcher (protocol login: password + TOTP 2FA, no browser)")
     parser.add_argument("--host", default=None, help="Bind host (default from .env or 127.0.0.1)")
     parser.add_argument("--port", type=int, default=None, help="Bind port (default from .env or 5020)")
     parser.add_argument("--debug", action="store_true", help="Run Flask dev server")
@@ -33,3 +33,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

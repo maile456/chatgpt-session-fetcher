@@ -108,9 +108,9 @@ function renderOverview(ov) {
   $('#cntSuccess').textContent = c.success ?? 0;
   $('#cntFailed').textContent = c.failed ?? 0;
 
-  const br = ov.browser || {};
+  const br = ov.protocol || ov.browser || {};
   const bEl = $('#browserBadge');
-  bEl.innerHTML = `<span class="dot"></span>${br.available ? `引擎: ${esc(br.engine)}` : '未安装浏览器引擎'}`;
+  bEl.innerHTML = `<span class="dot"></span>${br.available ? `协议栈: ${esc(br.engine)}` : '协议栈不可用'}`;
   bEl.className = `pill ${br.available ? 'good' : 'warn'}`;
   bEl.title = br.reason || '';
 
@@ -224,13 +224,14 @@ function updateBulkButtons() {
 
 async function loadSettings() {
   const [{ settings }, { chain }] = await Promise.all([api('/api/settings'), api('/api/proxy-chain')]);
-  $('#cfgDriver').value = settings.fetch_driver || 'auto';
+  $('#cfgLocale').value = settings.browser_locale || '';
+  $('#cfgUA').value = settings.fingerprint_ua || '';
+  $('#cfgSentinelSv').value = settings.sentinel_sv || '';
+  $('#cfgPowAttempts').value = settings.sentinel_max_pow_attempts || 500000;
   $('#cfgMaxConc').value = settings.max_concurrency || 5;
   $('#cfgRetry').value = settings.default_retry_limit ?? 2;
   $('#cfgTimeout').value = settings.request_timeout || 45;
-  $('#cfgHeadless').checked = settings.cloak_headless !== false;
   $('#cfgProxyPool').value = settings.proxy_pool || '';
-  $('#cfgCloakKey').placeholder = settings.cloak_license_configured ? '已配置（留空保持不变）' : '留空使用免费模式（1并发）';
   $('#cfgApiToken').placeholder = settings.api_token_configured ? '已配置（留空保持不变）' : '留空不校验 Bearer Token';
   renderChain(chain);
 }
@@ -540,17 +541,17 @@ $('#btnSaveSettings').addEventListener('click', async () => {
     await api('/api/settings', {
       method: 'POST',
       body: JSON.stringify({
-        fetch_driver: $('#cfgDriver').value,
+        browser_locale: $('#cfgLocale').value,
+        fingerprint_ua: $('#cfgUA').value,
+        sentinel_sv: $('#cfgSentinelSv').value,
+        sentinel_max_pow_attempts: Number($('#cfgPowAttempts').value) || 500000,
         max_concurrency: Number($('#cfgMaxConc').value),
         default_retry_limit: Number($('#cfgRetry').value),
         request_timeout: Number($('#cfgTimeout').value),
-        cloak_headless: $('#cfgHeadless').checked,
-        cloak_license_key: $('#cfgCloakKey').value,
         api_token: $('#cfgApiToken').value,
         proxy_pool: $('#cfgProxyPool').value,
       }),
     });
-    $('#cfgCloakKey').value = '';
     $('#cfgApiToken').value = '';
     toast('配置已保存并生效');
     await loadSettings();

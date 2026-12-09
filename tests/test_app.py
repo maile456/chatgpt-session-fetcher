@@ -31,7 +31,7 @@ class _FakeFetcher:
                 "user": {"email": email},
             },
             session_token=f"cookie_{email}",
-            driver="cloak",
+            driver="protocol",
         )
 
     def refresh_with_cookie(self, session_token, *, proxy="", **kwargs):
@@ -96,7 +96,7 @@ def test_sqlite_wal_import_save_and_logs(tmp_path: Path):
         alice["id"],
         session_payload={"accessToken": "tok1", "expires": "2099-01-01", "account": {"planType": "plus"}},
         session_token="ck1",
-        driver_used="cloak",
+        driver_used="protocol",
     )
     db.append_log(alice["id"], "hello log")
     assert db.counts()["success"] == 1
@@ -189,3 +189,4 @@ def test_proxy_router_and_chain_helpers(tmp_path: Path):
     mgr = ProxyChainManager(tmp_path / "proxy-chain.json")
     with pytest.raises(ValueError):
         mgr.configure(enabled=True, base_port=65001, upstreams=["http://u:p@h:1000"])
+

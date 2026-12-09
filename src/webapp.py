@@ -25,7 +25,8 @@ from .config import Settings, parse_proxy_pool
 from .db import SessionDB, parse_account_line
 from .proxy_chain import ProxyChainManager
 from .scheduler import BatchScheduler
-from .session_fetcher import SessionFetcher, browser_engine_available
+from .sentinel import DEFAULT_SENTINEL_SV
+from .session_fetcher import SessionFetcher, protocol_engine_available
 
 _MAX_SSE_CLIENTS = 6
 _SSE_MAX_SECONDS = 45.0
@@ -95,8 +96,16 @@ def create_app(
 
     @app.get("/health")
     def health():
-        engine, reason = browser_engine_available()
-        return jsonify({"ok": True, "browser_engine": engine or "", "browser_reason": reason})
+        engine, reason = protocol_engine_available()
+        return jsonify(
+            {
+                "ok": True,
+                "engine": engine or "",
+                "engine_reason": reason,
+                "browser_engine": engine or "",
+                "browser_reason": reason,
+            }
+        )
 
     @app.route("/login", methods=["GET", "POST"])
     def login_view():
@@ -121,13 +130,14 @@ def create_app(
         return render_template("index.html", auth_enabled=bool(settings.get("WEBUI_PASSWORD", "").strip()))
 
     def _overview_dict() -> dict[str, Any]:
-        engine, reason = browser_engine_available()
+        engine, reason = protocol_engine_available()
         pool = settings.proxy_pool()
         return {
             "ok": True,
             "version": store.version,
             "counts": store.counts(),
             "batch": scheduler.overview(),
+            "protocol": {"available": bool(engine), "engine": engine or "", "reason": reason},
             "browser": {"available": bool(engine), "engine": engine or "", "reason": reason},
             "proxies": scheduler.proxy_router.snapshot(pool),
             "proxy_chain": chain.status(),
@@ -315,9 +325,12 @@ def create_app(
             {
                 "ok": True,
                 "settings": {
-                    "fetch_driver": settings.get("FETCH_DRIVER", "auto"),
-                    "cloak_headless": settings.get_bool("CLOAK_HEADLESS", True),
-                    "cloak_license_configured": bool(settings.get("CLOAK_LICENSE_KEY", "").strip()),
+                    "browser_locale": settings.get("BROWSER_LOCALE", ""),
+                    "fingerprint_ua": settings.get("FINGERPRINT_UA", ""),
+                    "sentinel_sv": settings.get("SENTINEL_SV", DEFAULT_SENTINEL_SV),
+                    "sentinel_max_pow_attempts": settings.get_int(
+                        "SENTINEL_MAX_POW_ATTEMPTS", 500_000, minimum=1_000, maximum=5_000_000
+                    ),
                     "max_concurrency": settings.get_int("MAX_CONCURRENCY", 5, minimum=1, maximum=20),
                     "default_retry_limit": settings.get_int("DEFAULT_RETRY_LIMIT", 2, minimum=0, maximum=5),
                     "request_timeout": settings.get_int("REQUEST_TIMEOUT", 30, minimum=10, maximum=180),
@@ -331,13 +344,20 @@ def create_app(
     def api_save_settings():
         data = request.get_json(silent=True) or {}
         updates: dict[str, str] = {}
-        if "fetch_driver" in data:
-            drv = str(data.get("fetch_driver") or "auto").strip().lower()
-            updates["FETCH_DRIVER"] = drv if drv in {"auto", "cloak", "playwright"} else "auto"
-        if "cloak_headless" in data:
-            updates["CLOAK_HEADLESS"] = "1" if bool(data.get("cloak_headless")) else "0"
-        if str(data.get("cloak_license_key") or "").strip():
-            updates["CLOAK_LICENSE_KEY"] = str(data["cloak_license_key"]).strip()
+        if "browser_locale" in data:
+            locale = str(data.get("browser_locale") or "").strip().lower()
+            updates["BROWSER_LOCALE"] = locale if locale.isalpha() and len(locale) <= 8 else ""
+        if "fingerprint_ua" in data:
+            updates["FINGERPRINT_UA"] = str(data.get("fingerprint_ua") or "").strip()
+        if "sentinel_sv" in data:
+            sv = str(data.get("sentinel_sv") or "").strip()
+            updates["SENTINEL_SV"] = sv if sv.isalnum() else DEFAULT_SENTINEL_SV
+        if "sentinel_max_pow_attempts" in data:
+            try:
+                pow_attempts = int(data["sentinel_max_pow_attempts"])
+            except (TypeError, ValueError):
+                pow_attempts = 500_000
+            updates["SENTINEL_MAX_POW_ATTEMPTS"] = str(max(1_000, min(5_000_000, pow_attempts)))
         if "max_concurrency" in data:
             updates["MAX_CONCURRENCY"] = str(max(1, min(20, int(data["max_concurrency"] or 5))))
         if "default_retry_limit" in data:

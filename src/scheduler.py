@@ -9,6 +9,7 @@ from typing import Any
 from .config import Settings
 from .db import SessionDB, utc_now
 from .proxy_router import ProxyHealthRouter
+from .sentinel import DEFAULT_SENTINEL_SV
 from .session_fetcher import FetchError, SessionFetcher
 
 
@@ -50,8 +51,12 @@ class BatchScheduler:
             return self._custom_fetcher
         return SessionFetcher(
             timeout_seconds=self.settings.get_int("REQUEST_TIMEOUT", 30, minimum=10, maximum=180),
-            headless=self.settings.get_bool("CLOAK_HEADLESS", True),
-            cloak_license_key=self.settings.get("CLOAK_LICENSE_KEY", ""),
+            locale=self.settings.get("BROWSER_LOCALE", ""),
+            user_agent=self.settings.get("FINGERPRINT_UA", ""),
+            sentinel_sv=self.settings.get("SENTINEL_SV", DEFAULT_SENTINEL_SV),
+            max_pow_attempts=self.settings.get_int(
+                "SENTINEL_MAX_POW_ATTEMPTS", 500_000, minimum=1_000, maximum=5_000_000
+            ),
         )
 
     def overview(self) -> dict[str, Any]:
@@ -176,7 +181,7 @@ class BatchScheduler:
                 account_id,
                 status="running",
                 stage=f"第 {attempt}/{max_attempts} 次尝试",
-                message=f"正在执行（{'Cookie 刷新' if mode == 'refresh' else '密码 + 2FA 登录'}）",
+                message=f"正在执行（{'Cookie 刷新' if mode == 'refresh' else '协议登录（密码 + 2FA）'}）",
             )
             self.db.append_log(
                 account_id,
@@ -196,7 +201,6 @@ class BatchScheduler:
                         password=str(acc["password"]),
                         totp_secret=str(acc["totp_secret"]),
                         proxy=proxy,
-                        preferred_driver=self.settings.get("FETCH_DRIVER", "auto"),
                         cancel_event=cancel_event,
                         stage_cb=lambda st: self.db.update_status(
                             account_id, status="running", stage=st, message=f"{st}..."
@@ -247,3 +251,4 @@ class BatchScheduler:
                 )
                 return False
         return False
+
